@@ -1,1 +1,2431 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SABR ORGANIC ACADEMY - Formation Agroécologique au Sénégal</title>
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        // Import the functions you need from the SDKs you need
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getAnalytics } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics.js';
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+        import { getFirestore, collection, addDoc, getDocs, query, where, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 
+        // Your web app's Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDYl6nwgUchyvUKwf_eeztHZyZGbYLl5DQ",
+            authDomain: "sabrorganic-fb2b0.firebaseapp.com",
+            projectId: "sabrorganic-fb2b0",
+            storageBucket: "sabrorganic-fb2b0.firebasestorage.app",
+            messagingSenderId: "252671652176",
+            appId: "1:252671652176:web:7b25f6d76a86f3bb377c55",
+            measurementId: "G-DNB8G8JTCE"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const googleProvider = new GoogleAuthProvider();
+
+        // Expose to global scope for use in inline handlers
+        window.firebaseAuth = auth;
+        window.firebaseDb = db;
+        window.firebaseApp = app;
+        
+        // Auth state observer
+        onAuthStateChanged(auth, (user) => {
+            const authSection = document.getElementById('auth-section');
+            const userInfo = document.getElementById('user-info');
+            const loginBtn = document.getElementById('login-btn');
+            const logoutBtn = document.getElementById('logout-btn');
+            
+            if (user) {
+                if (authSection) authSection.style.display = 'none';
+                if (userInfo) {
+                    userInfo.style.display = 'block';
+                    userInfo.innerHTML = '<span>👤 ' + (user.displayName || user.email) + '</span>';
+                }
+                if (loginBtn) loginBtn.style.display = 'none';
+                if (logoutBtn) logoutBtn.style.display = 'inline-block';
+                
+                console.log('✅ Utilisateur connecté:', user.email);
+            } else {
+                if (authSection) authSection.style.display = 'none';
+                if (userInfo) userInfo.style.display = 'none';
+                if (loginBtn) loginBtn.style.display = 'inline-block';
+                if (logoutBtn) logoutBtn.style.display = 'none';
+            }
+        });
+
+        // Firebase functions exposed globally
+        window.firebaseSignUp = async (email, password) => {
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                alert('✅ Compte créé avec succès!\n\nVous pouvez maintenant vous connecter.');
+                return userCredential.user;
+            } catch (error) {
+                alert('❌ Erreur: ' + error.message);
+                throw error;
+            }
+        };
+
+        window.firebaseSignIn = async (email, password) => {
+            try {
+                const userCredential = await signInWithEmailAndPassword(auth, email, password);
+                alert('✅ Connexion réussie!\n\nBienvenue ' + userCredential.user.email);
+                return userCredential.user;
+            } catch (error) {
+                alert('❌ Erreur de connexion: ' + error.message);
+                throw error;
+            }
+        };
+
+        window.firebaseGoogleSignIn = async () => {
+            try {
+                const result = await signInWithPopup(auth, googleProvider);
+                alert('✅ Connexion Google réussie!\n\nBienvenue ' + result.user.displayName);
+                return result.user;
+            } catch (error) {
+                alert('❌ Erreur connexion Google: ' + error.message);
+                throw error;
+            }
+        };
+
+        window.firebaseSignOut = async () => {
+            try {
+                await signOut(auth);
+                alert('✅ Déconnexion réussie!');
+            } catch (error) {
+                alert('❌ Erreur déconnexion: ' + error.message);
+            }
+        };
+
+        // Firestore functions
+        window.saveInscription = async (data) => {
+            try {
+                const user = auth.currentUser;
+                const docRef = await addDoc(collection(db, 'inscriptions'), {
+                    ...data,
+                    userId: user ? user.uid : null,
+                    userEmail: user ? user.email : data.email,
+                    timestamp: serverTimestamp(),
+                    status: 'pending'
+                });
+                console.log('📝 Inscription sauvegardée:', docRef.id);
+                return docRef.id;
+            } catch (error) {
+                console.error('❌ Erreur sauvegarde:', error);
+                throw error;
+            }
+        };
+
+        window.saveContact = async (data) => {
+            try {
+                const user = auth.currentUser;
+                const docRef = await addDoc(collection(db, 'contacts'), {
+                    ...data,
+                    userId: user ? user.uid : null,
+                    timestamp: serverTimestamp(),
+                    status: 'new'
+                });
+                console.log('📧 Contact sauvegardé:', docRef.id);
+                return docRef.id;
+            } catch (error) {
+                console.error('❌ Erreur sauvegarde contact:', error);
+                throw error;
+            }
+        };
+
+        window.getUserInscriptions = async () => {
+            try {
+                const user = auth.currentUser;
+                if (!user) {
+                    alert('⚠️ Veuillez vous connecter pour voir vos inscriptions');
+                    return [];
+                }
+                
+                const q = query(
+                    collection(db, 'inscriptions'),
+                    where('userId', '==', user.uid),
+                    orderBy('timestamp', 'desc')
+                );
+                
+                const querySnapshot = await getDocs(q);
+                const inscriptions = [];
+                querySnapshot.forEach((doc) => {
+                    inscriptions.push({ id: doc.id, ...doc.data() });
+                });
+                
+                return inscriptions;
+            } catch (error) {
+                console.error('❌ Erreur récupération inscriptions:', error);
+                return [];
+            }
+        };
+
+        // Gestion des formations
+        window.createFormation = async (data) => {
+            try {
+                const docRef = await addDoc(collection(db, 'formations'), {
+                    ...data,
+                    createdAt: serverTimestamp(),
+                    status: 'active'
+                });
+                console.log('✅ Formation créée:', docRef.id);
+                return docRef.id;
+            } catch (error) {
+                console.error('❌ Erreur création formation:', error);
+                throw error;
+            }
+        };
+
+        window.getFormations = async () => {
+            try {
+                const q = query(collection(db, 'formations'), orderBy('createdAt', 'desc'));
+                const querySnapshot = await getDocs(q);
+                const formations = [];
+                querySnapshot.forEach((doc) => {
+                    formations.push({ id: doc.id, ...doc.data() });
+                });
+                return formations;
+            } catch (error) {
+                console.error('❌ Erreur récupération formations:', error);
+                return [];
+            }
+        };
+
+        // Gestion des visites
+        window.createVisite = async (data) => {
+            try {
+                const docRef = await addDoc(collection(db, 'visites'), {
+                    ...data,
+                    createdAt: serverTimestamp(),
+                    status: 'scheduled'
+                });
+                console.log('✅ Visite créée:', docRef.id);
+                return docRef.id;
+            } catch (error) {
+                console.error('❌ Erreur création visite:', error);
+                throw error;
+            }
+        };
+
+        window.getVisites = async () => {
+            try {
+                const q = query(collection(db, 'visites'), orderBy('createdAt', 'desc'));
+                const querySnapshot = await getDocs(q);
+                const visites = [];
+                querySnapshot.forEach((doc) => {
+                    visites.push({ id: doc.id, ...doc.data() });
+                });
+                return visites;
+            } catch (error) {
+                console.error('❌ Erreur récupération visites:', error);
+                return [];
+            }
+        };
+
+        // Gestion des événements
+        window.createEvent = async (data) => {
+            try {
+                const docRef = await addDoc(collection(db, 'events'), {
+                    ...data,
+                    createdAt: serverTimestamp(),
+                    status: 'upcoming'
+                });
+                console.log('✅ Événement créé:', docRef.id);
+                return docRef.id;
+            } catch (error) {
+                console.error('❌ Erreur création événement:', error);
+                throw error;
+            }
+        };
+
+        window.getEvents = async () => {
+            try {
+                const q = query(collection(db, 'events'), orderBy('date', 'desc'));
+                const querySnapshot = await getDocs(q);
+                const events = [];
+                querySnapshot.forEach((doc) => {
+                    events.push({ id: doc.id, ...doc.data() });
+                });
+                return events;
+            } catch (error) {
+                console.error('❌ Erreur récupération événements:', error);
+                return [];
+            }
+        };
+
+        // Récupérer toutes les inscriptions (Admin)
+        window.getAllInscriptions = async () => {
+            try {
+                const q = query(collection(db, 'inscriptions'), orderBy('timestamp', 'desc'));
+                const querySnapshot = await getDocs(q);
+                const inscriptions = [];
+                querySnapshot.forEach((doc) => {
+                    inscriptions.push({ id: doc.id, ...doc.data() });
+                });
+                return inscriptions;
+            } catch (error) {
+                console.error('❌ Erreur récupération inscriptions:', error);
+                return [];
+            }
+        };
+
+        // Récupérer tous les contacts (Admin)
+        window.getAllContacts = async () => {
+            try {
+                const q = query(collection(db, 'contacts'), orderBy('timestamp', 'desc'));
+                const querySnapshot = await getDocs(q);
+                const contacts = [];
+                querySnapshot.forEach((doc) => {
+                    contacts.push({ id: doc.id, ...doc.data() });
+                });
+                return contacts;
+            } catch (error) {
+                console.error('❌ Erreur récupération contacts:', error);
+                return [];
+            }
+        };
+
+        console.log('🔥 Firebase initialisé avec succès!');
+    </script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #2c3e50;
+            background: #f8fafc;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+        
+        /* Header moderne */
+        header {
+            background: linear-gradient(135deg, #1e3a8a 0%, #065f46 100%);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+        
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 0;
+        }
+        
+        .logo {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: white;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .cta-button {
+            background: #10b981;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 25px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
+        }
+        
+        .cta-button:hover {
+            background: #059669;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+        }
+        
+        /* Navigation par onglets */
+        .tab-navigation {
+            background: rgba(255,255,255,0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e5e7eb;
+            position: sticky;
+            top: 80px;
+            z-index: 999;
+        }
+        
+        .tab-menu {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            list-style: none;
+            padding: 0;
+        }
+        
+        .tab-menu li {
+            margin: 0;
+        }
+        
+        .tab-link {
+            display: block;
+            padding: 16px 24px;
+            color: #4b5563;
+            text-decoration: none;
+            font-weight: 500;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s;
+            white-space: nowrap;
+        }
+        
+        .tab-link:hover, .tab-link.active {
+            color: #10b981;
+            border-bottom-color: #10b981;
+            background: rgba(16, 185, 129, 0.05);
+        }
+        
+        /* Hero Section - Compacte */
+        .hero {
+            background: linear-gradient(135deg, #1e3a8a 0%, #065f46 50%, #10b981 100%);
+            color: white;
+            text-align: center;
+            padding: 2rem 2rem 1.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><pattern id="grain" width="100" height="100" patternUnits="userSpaceOnUse"><circle cx="25" cy="25" r="1" fill="rgba(255,255,255,0.1)"/><circle cx="75" cy="75" r="1" fill="rgba(255,255,255,0.1)"/></pattern></defs><rect width="100" height="100" fill="url(%23grain)"/></svg>');
+            opacity: 0.3;
+        }
+        
+        .hero-content {
+            position: relative;
+            z-index: 2;
+        }
+        
+        .hero h1 {
+            font-size: clamp(1.6rem, 3.5vw, 2.2rem);
+            font-weight: 800;
+            margin-bottom: 0.3rem;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .hero-subtitle {
+            font-size: 0.95rem;
+            font-weight: 300;
+            margin-bottom: 0.5rem;
+            opacity: 0.95;
+        }
+        
+        .hero-description {
+            font-size: 0.9rem;
+            max-width: 600px;
+            margin: 0 auto 1rem;
+            opacity: 0.9;
+            display: none;
+        }
+        
+        /* Contenu principal */
+        .main-content {
+            min-height: calc(100vh - 200px);
+        }
+        
+        .tab-content {
+            display: none;
+            padding: 4rem 0;
+            animation: fadeIn 0.5s ease-in;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* Cards modernes */
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+            margin: 3rem 0;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 2rem;
+            box-shadow: 0 4px 25px rgba(0,0,0,0.08);
+            transition: all 0.3s ease;
+            border: 1px solid #f1f5f9;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #10b981, #3b82f6);
+        }
+        
+        .card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 12px 40px rgba(0,0,0,0.15);
+        }
+        
+        .card-icon {
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, #10b981, #3b82f6);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .card h3 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #1f2937;
+            margin-bottom: 1rem;
+        }
+        
+        .card p {
+            color: #6b7280;
+            margin-bottom: 1.5rem;
+        }
+        
+        .card-features {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .card-features li {
+            padding: 0.5rem 0;
+            color: #4b5563;
+            display: flex;
+            align-items: center;
+        }
+        
+        .card-features li::before {
+            content: '✓';
+            color: #10b981;
+            font-weight: bold;
+            margin-right: 0.5rem;
+        }
+        
+        /* Sections */
+        section {
+            margin: 0;
+        }
+        
+        .section-header {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+        
+        .section-title {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #1f2937;
+            margin-bottom: 1rem;
+        }
+        
+        .section-subtitle {
+            font-size: 1.2rem;
+            color: #6b7280;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        /* Stats */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 2rem;
+            margin: 3rem 0;
+        }
+        
+        .stat-item {
+            text-align: center;
+            padding: 2rem;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+        
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: #10b981;
+            display: block;
+        }
+        
+        .stat-label {
+            color: #6b7280;
+            font-weight: 500;
+            margin-top: 0.5rem;
+        }
+        
+        /* Formulaires modernisés */
+        .modern-form {
+            background: white;
+            padding: 3rem;
+            border-radius: 16px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.1);
+            border: 1px solid #f1f5f9;
+        }
+        
+        .form-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+        
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 0.5rem;
+        }
+        
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: all 0.3s;
+            background: white;
+        }
+        
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #10b981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            padding: 16px 32px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(16, 185, 129, 0.3);
+        }
+
+        /* Styles Admin */
+        .admin-tab-btn {
+            padding: 12px 20px;
+            border: 2px solid #ddd;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .admin-tab-btn.active {
+            background: linear-gradient(135deg, #1e3a8a 0%, #065f46 100%);
+            color: white;
+            border-color: transparent;
+        }
+
+        .admin-tab-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .admin-section {
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        .admin-item {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            border-left: 4px solid #10b981;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .admin-item h4 {
+            margin-top: 0;
+            color: #1e3a8a;
+        }
+
+        .admin-item p {
+            margin: 8px 0;
+            color: #666;
+        }
+
+        .admin-item strong {
+            color: #2c3e50;
+        }
+        
+        /* Galerie moderne */
+        .gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 2rem;
+            margin: 3rem 0;
+        }
+        
+        .gallery-item {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            transition: all 0.3s;
+        }
+        
+        .gallery-item:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        
+        .gallery-image {
+            width: 100%;
+            height: 200px;
+            background: linear-gradient(135deg, #10b981, #3b82f6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        
+        .gallery-caption {
+            padding: 1.5rem;
+            text-align: center;
+            font-weight: 600;
+            color: #374151;
+        }
+        
+        /* Footer moderne */
+        footer {
+            background: linear-gradient(135deg, #1f2937, #111827);
+            color: white;
+            padding: 3rem 0;
+            text-align: center;
+            margin-top: 4rem;
+        }
+        
+        .footer-content {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header-content {
+                flex-direction: column;
+                gap: 1rem;
+            }
+            
+            .tab-menu {
+                flex-direction: column;
+            }
+            
+            .tab-link {
+                text-align: center;
+                border-bottom: none;
+                border-right: 3px solid transparent;
+            }
+            
+            .tab-link.active {
+                border-right-color: #10b981;
+                border-bottom: none;
+            }
+            
+            .hero {
+                padding: 4rem 1rem 2rem;
+            }
+            
+            .cards-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+            
+            .modern-form {
+                padding: 2rem 1rem;
+            }
+        }
+        
+        /* Animations */
+        .fade-in {
+            animation: fadeInUp 0.6s ease-out;
+        }
+        
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        /* Calendrier des formations */
+        .calendar-section {
+            background: white;
+            border-radius: 16px;
+            padding: 2rem;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.1);
+            margin: 3rem 0;
+        }
+        
+        .calendar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+            padding-bottom: 1rem;
+            border-bottom: 2px solid #f1f5f9;
+        }
+        
+        .calendar-nav {
+            display: flex;
+            gap: 1rem;
+        }
+        
+        .calendar-nav button {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .calendar-nav button:hover {
+            background: #10b981;
+            color: white;
+            border-color: #10b981;
+        }
+        
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 1px;
+            background: #e5e7eb;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 2rem;
+        }
+        
+        .calendar-day-header {
+            background: #374151;
+            color: white;
+            padding: 1rem 0.5rem;
+            text-align: center;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        
+        .calendar-day {
+            background: white;
+            min-height: 80px;
+            padding: 0.5rem;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            transition: background-color 0.2s;
+        }
+        
+        .calendar-day:hover {
+            background: #f8fafc;
+        }
+        
+        .calendar-day.empty {
+            background: #f8fafc;
+            cursor: default;
+        }
+        
+        .calendar-day.today {
+            background: linear-gradient(135deg, #dbeafe, #e0f2fe);
+            border: 2px solid #3b82f6;
+        }
+        
+        .calendar-day.has-formation {
+            background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+            cursor: pointer;
+        }
+        
+        .calendar-day.has-formation:hover {
+            background: linear-gradient(135deg, #d1fae5, #a7f3d0);
+            transform: scale(1.02);
+        }
+        
+        .calendar-day-number {
+            font-weight: 700;
+            color: #1f2937;
+            margin-bottom: 0.25rem;
+            font-size: 0.95rem;
+        }
+        
+        .calendar-event {
+            background: #10b981;
+            color: white;
+            padding: 3px 6px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            margin-bottom: 3px;
+            font-weight: 600;
+            text-align: center;
+        }
+        
+        .calendar-places {
+            font-size: 0.65rem;
+            color: #059669;
+            font-weight: 600;
+            text-align: center;
+        }
+        
+        .calendar-legend {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            flex-wrap: wrap;
+            margin-top: 1rem;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+        }
+        
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+        }
+        
+        .formation-details {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            z-index: 2000;
+            max-width: 500px;
+            width: 90%;
+        }
+        
+        .formation-details.show {
+            display: block;
+        }
+        
+        .overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1999;
+        }
+        
+        .overlay.show {
+            display: block;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: #6b7280;
+        }
+        
+        .quick-actions {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            margin-top: 2rem;
+            flex-wrap: wrap;
+        }
+        
+        .action-btn {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 20px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-decoration: none;
+            display: inline-block;
+        }
+        
+        .action-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
+        }
+        
+        .action-btn.secondary {
+            background: linear-gradient(135deg, #6b7280, #4b5563);
+        }
+        
+        /* Utilitaires */
+        .text-center { text-align: center; }
+        .mb-4 { margin-bottom: 2rem; }
+        .mt-4 { margin-top: 2rem; }
+        
+        .highlight {
+            background: linear-gradient(120deg, rgba(16, 185, 129, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%);
+            padding: 1.5rem;
+            border-radius: 8px;
+            border-left: 4px solid #10b981;
+            margin: 2rem 0;
+        }
+        
+        /* Responsive calendrier */
+        @media (max-width: 768px) {
+            .calendar-day-header {
+                padding: 0.5rem 0.25rem;
+                font-size: 0.8rem;
+            }
+            
+            .calendar-day {
+                min-height: 60px;
+                padding: 0.25rem;
+            }
+            
+            .calendar-event {
+                font-size: 0.6rem;
+                padding: 1px 4px;
+            }
+            
+            .calendar-legend {
+                gap: 1rem;
+            }
+            
+            .quick-actions {
+                flex-direction: column;
+                align-items: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container">
+            <div class="header-content">
+                <div class="logo">SABR ORGANIC ACADEMY</div>
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <div id="user-info" style="display: none; color: white; font-size: 0.9rem;"></div>
+                    <button id="login-btn" class="cta-button" onclick="document.getElementById('auth-section').style.display='block'; document.getElementById('auth-section').scrollIntoView({behavior: 'smooth'});">Connexion</button>
+                    <button id="logout-btn" class="cta-button" style="display: none; background: #ef4444;" onclick="firebaseSignOut()">Déconnexion</button>
+                    <button class="cta-button" onclick="document.querySelector('[data-tab=inscriptions]').click(); setTimeout(() => window.scrollTo({top: 300, behavior: 'smooth'}), 150);">S'inscrire maintenant</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Section Authentification -->
+    <div id="auth-section" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 40px; border-radius: 15px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); z-index: 10000; max-width: 450px; width: 90%;">
+        <button onclick="document.getElementById('auth-section').style.display='none'" style="position: absolute; top: 15px; right: 15px; background: none; border: none; font-size: 24px; cursor: pointer; color: #999;">×</button>
+        
+        <h2 style="text-align: center; margin-bottom: 30px; color: #1e3a8a;">Connexion / Inscription</h2>
+        
+        <div style="margin-bottom: 30px;">
+            <button onclick="firebaseGoogleSignIn()" style="width: 100%; padding: 15px; background: white; border: 2px solid #ddd; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 16px; font-weight: 600; transition: all 0.3s;">
+                <svg style="width: 20px; height: 20px;" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+                Continuer avec Google
+            </button>
+        </div>
+        
+        <div style="text-align: center; margin: 20px 0; color: #999; position: relative;">
+            <span style="background: white; padding: 0 10px; position: relative; z-index: 1;">OU</span>
+            <div style="position: absolute; top: 50%; left: 0; right: 0; height: 1px; background: #ddd; z-index: 0;"></div>
+        </div>
+        
+        <form id="auth-form" onsubmit="return handleAuth(event)" style="display: flex; flex-direction: column; gap: 15px;">
+            <input type="email" id="auth-email" placeholder="Email" required style="padding: 12px; border: 2px solid #ddd; border-radius: 8px; font-size: 14px;">
+            <input type="password" id="auth-password" placeholder="Mot de passe (min. 6 caractères)" required minlength="6" style="padding: 12px; border: 2px solid #ddd; border-radius: 8px; font-size: 14px;">
+            
+            <button type="submit" name="action" value="signin" style="padding: 15px; background: linear-gradient(135deg, #1e3a8a 0%, #065f46 100%); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 16px;">
+                Se connecter
+            </button>
+            
+            <button type="submit" name="action" value="signup" style="padding: 15px; background: #10b981; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 16px;">
+                Créer un compte
+            </button>
+        </form>
+    </div>
+    
+    <!-- Overlay pour le modal -->
+    <div id="auth-overlay" onclick="document.getElementById('auth-section').style.display='none'; this.style.display='none'" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 9999;"></div>
+
+    <nav class="tab-navigation">
+        <div class="container">
+            <ul class="tab-menu">
+                <li><a href="#" class="tab-link active" data-tab="accueil">Accueil</a></li>
+                <li><a href="#" class="tab-link" data-tab="formations">Formations</a></li>
+                <li><a href="#" class="tab-link" data-tab="programmes">Programmes</a></li>
+                <li><a href="#" class="tab-link" data-tab="galerie">Galerie</a></li>
+                <li><a href="#" class="tab-link" data-tab="partenaires">Partenaires</a></li>
+                <li><a href="#" class="tab-link" data-tab="inscriptions">Inscription</a></li>
+                <li><a href="#" class="tab-link" data-tab="contact">Contact</a></li>
+                <li><a href="#" class="tab-link" data-tab="admin" id="admin-tab" style="display: none; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);">🔐 Admin</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <section class="hero">
+        <div class="container">
+            <div class="hero-content fade-in">
+                <h1>SABR ORGANIC ACADEMY</h1>
+                <div class="hero-subtitle">Leader Formation Agroécologique Sénégal</div>
+                <p class="hero-description">Formations certifiantes • Agroécologie • Permaculture • Agriculture régénérative</p>
+            </div>
+        </div>
+    </section>
+
+    <main class="main-content">
+        <div class="container">
+            <!-- ONGLET ACCUEIL -->
+            <div id="accueil" class="tab-content active">
+                <div class="section-header">
+                    <h2 class="section-title">Excellence en Formation Agroécologique</h2>
+                    <p class="section-subtitle">Pionnier de l'agriculture durable au Sénégal depuis 2020</p>
+                </div>
+
+                <!-- Stats impressionnantes -->
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <span class="stat-number">500+</span>
+                        <div class="stat-label">Agriculteurs formés</div>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number">15</span>
+                        <div class="stat-label">Programmes certifiants</div>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number">95%</span>
+                        <div class="stat-label">Taux de réussite</div>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-number">12</span>
+                        <div class="stat-label">Régions couvertes</div>
+                    </div>
+                </div>
+
+                <!-- Mission & Vision -->
+                <div class="cards-grid">
+                    <div class="card">
+                        <div class="card-icon">🎯</div>
+                        <h3>Notre Mission</h3>
+                        <p>Former les acteurs de l'agriculture sénégalaise aux pratiques agroécologiques durables et rentables.</p>
+                    </div>
+                    <div class="card">
+                        <div class="card-icon">🌍</div>
+                        <h3>Notre Vision</h3>
+                        <p>Faire du Sénégal le leader de l'agriculture régénérative en Afrique de l'Ouest d'ici 2030.</p>
+                    </div>
+                    <div class="card">
+                        <div class="card-icon">⚡</div>
+                        <h3>Notre Impact</h3>
+                        <p>Transformation de 2000+ hectares vers l'agriculture biologique avec nos diplômés.</p>
+                    </div>
+                </div>
+
+                <!-- Valeurs clés -->
+                <div class="highlight">
+                    <h3>🌱 Nos 5 Piliers Fondamentaux</h3>
+                    <div class="cards-grid mt-4">
+                        <div class="card">
+                            <div class="card-icon">🌿</div>
+                            <h3>Agroécologie</h3>
+                            <p>Systèmes agricoles biomimétiques respectueux de la biodiversité</p>
+                        </div>
+                        <div class="card">
+                            <div class="card-icon">🍃</div>
+                            <h3>Souveraineté Alimentaire</h3>
+                            <p>Autonomie locale et sécurité nutritionnelle communautaire</p>
+                        </div>
+                        <div class="card">
+                            <div class="card-icon">🎓</div>
+                            <h3>Excellence Pédagogique</h3>
+                            <p>Formation de haute qualité certifiée internationalement</p>
+                        </div>
+                        <div class="card">
+                            <div class="card-icon">🔬</div>
+                            <h3>Innovation Scientifique</h3>
+                            <p>Recherche appliquée et technologies durables</p>
+                        </div>
+                        <div class="card">
+                            <div class="card-icon">🤝</div>
+                            <h3>Impact Social</h3>
+                            <p>Développement économique rural et inclusion</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Calendrier des formations -->
+                <div class="calendar-section">
+                    <div class="calendar-header">
+                        <h3>📅 Calendrier Formations</h3>
+                        <div class="calendar-nav">
+                            <button id="prev-month">← Précédent</button>
+                            <span id="current-month">Décembre 2025</span>
+                            <button id="next-month">Suivant →</button>
+                        </div>
+                    </div>
+                    
+                    <div class="calendar-grid" id="calendar-grid">
+                        <!-- Le calendrier sera généré par JavaScript -->
+                    </div>
+                    
+                    <div class="calendar-legend">
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #10b981;"></div>
+                            <span>Formations disponibles</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #3b82f6;"></div>
+                            <span>Jour actuel</span>
+                        </div>
+                    </div>
+                    
+                    <div class="quick-actions">
+                        <button class="action-btn" onclick="document.getElementById('inscriptions').scrollIntoView({behavior: 'smooth'}); document.querySelector('[data-tab=inscriptions]').click();">S'inscrire maintenant</button>
+                        <button class="action-btn secondary" onclick="document.getElementById('contact').scrollIntoView({behavior: 'smooth'}); document.querySelector('[data-tab=contact]').click();">Demander informations</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONGLET FORMATIONS -->
+            <div id="formations" class="tab-content">
+                <div class="section-header">
+                    <h2 class="section-title">Formations Certifiantes</h2>
+                    <p class="section-subtitle">Programmes reconnus par l'État du Sénégal et certifiés internationalement</p>
+                </div>
+
+                <div class="cards-grid">
+                    <div class="card">
+                        <div class="card-icon">🎓</div>
+                        <h3>Certificat Agroécologie</h3>
+                        <p><strong>6 mois • Niveau Professionnel</strong></p>
+                        <ul class="card-features">
+                            <li>Design permaculturel avancé</li>
+                            <li>Microbiologie des sols</li>
+                            <li>Biodiversité fonctionnelle</li>
+                            <li>Économie régénérative</li>
+                            <li>Stage pratique 2 mois</li>
+                        </ul>
+                        <button class="btn-primary" onclick="document.querySelector('[data-tab=inscriptions]').click(); setTimeout(() => document.getElementById('inscriptions').scrollIntoView({behavior: 'smooth'}), 100);">À partir de 450 000 FCFA</button>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-icon">🏆</div>
+                        <h3>Diplôme Agriculture Bio</h3>
+                        <p><strong>12 mois • Niveau Expert</strong></p>
+                        <ul class="card-features">
+                            <li>Certification ECOCERT</li>
+                            <li>Transformation & commercialisation</li>
+                            <li>Gestion d'exploitation bio</li>
+                            <li>Coaching entrepreneurial</li>
+                            <li>Garantie emploi 90%</li>
+                        </ul>
+                        <button class="btn-primary" onclick="document.querySelector('[data-tab=inscriptions]').click(); setTimeout(() => document.getElementById('inscriptions').scrollIntoView({behavior: 'smooth'}), 100);">À partir de 750 000 FCFA</button>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-icon">⚡</div>
+                        <h3>Ateliers Intensifs</h3>
+                        <p><strong>2-5 jours • Spécialisation</strong></p>
+                        <ul class="card-features">
+                            <li>Compostage professionnel</li>
+                            <li>Biofertilisants avancés</li>
+                            <li>Lutte biologique intégrée</li>
+                            <li>Irrigation intelligente</li>
+                            <li>Drones agricoles (NOUVEAU)</li>
+                        </ul>
+                        <button class="btn-primary" onclick="document.querySelector('[data-tab=inscriptions]').click(); setTimeout(() => document.getElementById('inscriptions').scrollIntoView({behavior: 'smooth'}), 100);">À partir de 85 000 FCFA</button>
+                    </div>
+                </div>
+
+                <div class="highlight">
+                    <h3>🎯 Expertise Technique Avancée</h3>
+                    <div class="cards-grid">
+                        <div class="card">
+                            <div class="card-icon">🔬</div>
+                            <h3>Laboratoire Sols</h3>
+                            <p>Analyse microbiologique complète • Diagnostic fertilité • Recommandations personnalisées</p>
+                        </div>
+                        <div class="card">
+                            <div class="card-icon">🌱</div>
+                            <h3>Ferme Pilote 15Ha</h3>
+                            <p>Démonstrations terrain • Tests variétaux • Innovation continue</p>
+                        </div>
+                        <div class="card">
+                            <div class="card-icon">🏠</div>
+                            <h3>Campus Intégré</h3>
+                            <p>Hébergement • Restauration bio • Espaces collaboratifs</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONGLET PROGRAMMES -->
+            <div id="programmes" class="tab-content">
+                <div class="section-header">
+                    <h2 class="section-title">Programmes Spécialisés</h2>
+                    <p class="section-subtitle">Parcours sur-mesure pour professionnels et reconversion</p>
+                </div>
+
+                <div class="cards-grid">
+                    <div class="card">
+                        <div class="card-icon">🔄</div>
+                        <h3>Reconversion Pro</h3>
+                        <p><strong>Programme Transition • 9 mois</strong></p>
+                        <ul class="card-features">
+                            <li>Accompagnement individuel</li>
+                            <li>Business plan personnalisé</li>
+                            <li>Financement facilité</li>
+                            <li>Réseau professionnel</li>
+                            <li>Mentoring 1 an</li>
+                        </ul>
+                        <button class="btn-primary" onclick="document.querySelector('[data-tab=inscriptions]').click(); setTimeout(() => document.getElementById('inscriptions').scrollIntoView({behavior: 'smooth'}), 100);">Sur devis</button>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-icon">🚌</div>
+                        <h3>Visites & Immersion</h3>
+                        <p><strong>1 jour à 1 mois • Découverte</strong></p>
+                        <ul class="card-features">
+                            <li>Fermes partenaires 4 régions</li>
+                            <li>Programmes scolaires</li>
+                            <li>Voyages d'études</li>
+                            <li>Stages pratiques</li>
+                            <li>Groupes sur mesure</li>
+                        </ul>
+                        <button class="btn-primary" onclick="document.querySelector('[data-tab=inscriptions]').click(); setTimeout(() => document.getElementById('inscriptions').scrollIntoView({behavior: 'smooth'}), 100);">À partir de 25 000 FCFA</button>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-icon">💼</div>
+                        <h3>Coaching Entreprise</h3>
+                        <p><strong>Accompagnement • 6-12 mois</strong></p>
+                        <ul class="card-features">
+                            <li>Diagnostic exploitation</li>
+                            <li>Plan conversion bio</li>
+                            <li>Optimisation rendements</li>
+                            <li>Certification qualité</li>
+                            <li>Débouchés commerciaux</li>
+                        </ul>
+                        <button class="btn-primary" onclick="document.querySelector('[data-tab=inscriptions]').click(); setTimeout(() => document.getElementById('inscriptions').scrollIntoView({behavior: 'smooth'}), 100);">À partir de 200 000 FCFA</button>
+                    </div>
+                </div>
+
+                <div class="highlight">
+                    <h3>🌍 Réseau International</h3>
+                    <div class="stats-grid">
+                        <div class="stat-item">
+                            <span class="stat-number">25</span>
+                            <div class="stat-label">Fermes partenaires</div>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-number">15</span>
+                            <div class="stat-label">Pays collaborateurs</div>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-number">8</span>
+                            <div class="stat-label">Universités partenaires</div>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-number">50</span>
+                            <div class="stat-label">Experts formateurs</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONGLET GALERIE -->
+            <div id="galerie" class="tab-content">
+                <div class="section-header">
+                    <h2 class="section-title">Nos Installations</h2>
+                    <p class="section-subtitle">Découvrez notre campus de 15 hectares et nos équipements de pointe</p>
+                </div>
+
+                <div class="gallery">
+                    <div class="gallery-item">
+                        <div class="gallery-image" style="background: linear-gradient(135deg, #10b981, #3b82f6);">
+                            🌾 Ferme Pilote Agroécologique
+                        </div>
+                        <div class="gallery-caption">Campus de 15 hectares - Démonstrations terrain</div>
+                    </div>
+                    
+                    <div class="gallery-item">
+                        <div class="gallery-image" style="background: linear-gradient(135deg, #f59e0b, #d97706);">
+                            🔬 Laboratoire Sol & Plante
+                        </div>
+                        <div class="gallery-caption">Analyses microbiologiques - Diagnostic fertilité</div>
+                    </div>
+                    
+                    <div class="gallery-item">
+                        <div class="gallery-image" style="background: linear-gradient(135deg, #10b981, #059669);">
+                            🏠 Serre Intelligente 2000m²
+                        </div>
+                        <div class="gallery-caption">Production contrôlée - Innovation variétale</div>
+                    </div>
+                    
+                    <div class="gallery-item">
+                        <div class="gallery-image" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);">
+                            🎓 Amphithéâtre 150 places
+                        </div>
+                        <div class="gallery-caption">Conférences - Séminaires internationaux</div>
+                    </div>
+                    
+                    <div class="gallery-item">
+                        <div class="gallery-image" style="background: linear-gradient(135deg, #8b5cf6, #7c3aed);">
+                            🏡 Résidence Étudiante
+                        </div>
+                        <div class="gallery-caption">Hébergement 80 lits - Restauration bio</div>
+                    </div>
+                    
+                    <div class="gallery-item">
+                        <div class="gallery-image" style="background: linear-gradient(135deg, #ef4444, #dc2626);">
+                            ♻️ Unité Compostage
+                        </div>
+                        <div class="gallery-caption">Production 500T/an - Formation pratique</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONGLET PARTENAIRES -->
+            <div id="partenaires" class="tab-content">
+                <div class="section-header">
+                    <h2 class="section-title">Écosystème Partenaires</h2>
+                    <p class="section-subtitle">Réseau d'excellence pour l'agriculture durable au Sénégal</p>
+                </div>
+
+                <div class="cards-grid">
+                    <div class="card">
+                        <div class="card-icon">🏛️</div>
+                        <h3>Institutions Publiques</h3>
+                        <ul class="card-features">
+                            <li>ISRA - Institut Recherches Agricoles</li>
+                            <li>ANCAR - Conseil Agricole Rural</li>
+                            <li>Ministère Agriculture</li>
+                            <li>Universités nationales</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="card">
+                        <div class="card-icon">🌍</div>
+                        <h3>ONG Internationales</h3>
+                        <ul class="card-features">
+                            <li>ENDA PRONAT</li>
+                            <li>Green Belt Movement</li>
+                            <li>African Organic Network</li>
+                            <li>Permaculture International</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="card">
+                        <div class="card-icon">🤝</div>
+                        <h3>Coopératives</h3>
+                        <ul class="card-features">
+                            <li>25 coopératives actives</li>
+                            <li>2000+ producteurs réseau</li>
+                            <li>12 régions couvertes</li>
+                            <li>Filières diversifiées</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="highlight">
+                    <h3>🎯 Experts Formateurs de Renommée Internationale</h3>
+                    <div class="cards-grid">
+                        <div class="card">
+                            <div class="card-icon">👩‍🔬</div>
+                            <h3>Dr. Aminata DIALLO</h3>
+                            <p><strong>Directrice Scientifique</strong><br>PhD Agroécologie, 20 ans expertise Afrique de l'Ouest</p>
+                        </div>
+                        <div class="card">
+                            <div class="card-icon">👨‍🌾</div>
+                            <h3>Mamadou SARR</h3>
+                            <p><strong>Expert Permaculture</strong><br>Certification PDC, 300+ designs réalisés</p>
+                        </div>
+                        <div class="card">
+                            <div class="card-icon">🔬</div>
+                            <h3>Fatou NDIAYE</h3>
+                            <p><strong>Microbiologie Sols</strong><br>Spécialiste fertilité biologique</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONGLET INSCRIPTION -->
+            <div id="inscriptions" class="tab-content">
+                <div class="section-header">
+                    <h2 class="section-title">Inscription Rapide</h2>
+                    <p class="section-subtitle">Démarrez votre parcours en agroécologie - Réponse sous 24h</p>
+                </div>
+
+                <div class="modern-form">
+                    <form action="#" method="post" onsubmit="return handleFormSubmit(event, 'inscription');">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="prenom">Prénom *</label>
+                                <input type="text" id="prenom" name="prenom" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="nom">Nom *</label>
+                                <input type="text" id="nom" name="nom" required>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="email">Email professionnel *</label>
+                                <input type="email" id="email" name="email" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="telephone">Téléphone WhatsApp *</label>
+                                <input type="tel" id="telephone" name="telephone" required>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="region">Région *</label>
+                                <select id="region" name="region" required>
+                                    <option value="">Sélectionner</option>
+                                    <option value="dakar">Dakar</option>
+                                    <option value="thies">Thiès</option>
+                                    <option value="kaolack">Kaolack</option>
+                                    <option value="fatick">Fatick</option>
+                                    <option value="casamance">Casamance</option>
+                                    <option value="autre">Autre région</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="experience">Niveau d'expérience *</label>
+                                <select id="experience" name="experience" required>
+                                    <option value="">Sélectionner</option>
+                                    <option value="debutant">Débutant</option>
+                                    <option value="intermediaire">Intermédiaire</option>
+                                    <option value="experimente">Expérimenté</option>
+                                    <option value="expert">Expert</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="formation">Formation d'intérêt *</label>
+                            <select id="formation" name="formation" required>
+                                <option value="">Choisir un programme</option>
+                                <optgroup label="🎓 Certifications (Présentiel)">
+                                    <option value="certificat-agroecologie">Certificat Agroécologie - 6 mois</option>
+                                    <option value="diplome-bio">Diplôme Agriculture Bio - 12 mois</option>
+                                </optgroup>
+                                <optgroup label="⚡ Ateliers Intensifs">
+                                    <option value="permaculture-design">Design Permaculture - 5 jours</option>
+                                    <option value="sols-vivants">Sols Vivants - 3 jours</option>
+                                    <option value="compostage-pro">Compostage Pro - 2 jours</option>
+                                </optgroup>
+                                <optgroup label="💼 Accompagnement">
+                                    <option value="coaching-transition">Coaching Transition Bio</option>
+                                    <option value="audit-exploitation">Audit Exploitation</option>
+                                </optgroup>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="objectifs">Projet professionnel *</label>
+                            <textarea id="objectifs" name="objectifs" rows="4" placeholder="Décrivez brièvement votre projet agricole ou vos objectifs professionnels..." required></textarea>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <input type="checkbox" id="newsletter" name="newsletter" value="oui">
+                                <label for="newsletter">Newsletter mensuelle (tendances agroécologie)</label>
+                            </div>
+                            <div class="form-group">
+                                <input type="checkbox" id="conditions" name="conditions" required>
+                                <label for="conditions">J'accepte les conditions générales *</label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn-primary">Envoyer ma demande</button>
+                    </form>
+
+                    <div class="highlight mt-4">
+                        <h3>🎯 Processus d'Admission Rapide</h3>
+                        <p><strong>1.</strong> Candidature en ligne • <strong>2.</strong> Entretien téléphonique (30 min) • <strong>3.</strong> Confirmation sous 48h</p>
+                        <p><strong>💰 Financement :</strong> Facilités de paiement • Bourses disponibles • Prise en charge entreprise</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ONGLET CONTACT -->
+            <div id="contact" class="tab-content">
+                <div class="section-header">
+                    <h2 class="section-title">Contact & Localisation</h2>
+                    <p class="section-subtitle">Centre de Formation • Thiès, Sénégal</p>
+                </div>
+
+                <div class="cards-grid">
+                    <div class="card">
+                        <div class="card-icon">📍</div>
+                        <h3>Adresse</h3>
+                        <p><strong>Route de Thiès, Km 25</strong><br>
+                        BP 1247 Thiès, Sénégal<br><br>
+                        🚗 45 min de Dakar<br>
+                        ✈️ 60 km Aéroport Blaise Diagne</p>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-icon">📞</div>
+                        <h3>Communication</h3>
+                        <p><strong>+221 77 123 45 67</strong> (WhatsApp)<br>
+                        <strong>+221 33 951 23 45</strong> (Bureau)<br><br>
+                        📧 info@sabrorganicacademy.sn<br>
+                        📋 formations@sabrorganicacademy.sn</p>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-icon">🕒</div>
+                        <h3>Horaires</h3>
+                        <p><strong>Lun-Ven :</strong> 8h00 - 17h00<br>
+                        <strong>Samedi :</strong> 8h00 - 12h00<br>
+                        <strong>Dimanche :</strong> Fermé<br><br>
+                        <strong>Visites :</strong> Sur rendez-vous</p>
+                    </div>
+                </div>
+
+                <div class="modern-form">
+                    <h3>Contact Rapide</h3>
+                    <form action="#" method="post" onsubmit="return handleFormSubmit(event, 'contact');">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="nom-contact">Nom complet *</label>
+                                <input type="text" id="nom-contact" name="nom-contact" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="email-contact">Email *</label>
+                                <input type="email" id="email-contact" name="email-contact" required>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="sujet">Sujet *</label>
+                            <select id="sujet" name="sujet" required>
+                                <option value="">Choisir</option>
+                                <option value="info">Informations formations</option>
+                                <option value="visite">Organiser une visite</option>
+                                <option value="partenariat">Partenariat</option>
+                                <option value="autre">Autre demande</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="message-contact">Message *</label>
+                            <textarea id="message-contact" name="message-contact" rows="4" required></textarea>
+                        </div>
+
+                        <button type="submit" class="btn-primary">Envoyer</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ONGLET ADMIN -->
+            <div id="admin" class="tab-content">
+                <div class="section-header">
+                    <h2 class="section-title">🔐 Panneau Administrateur</h2>
+                    <p class="section-subtitle">Gestion des formations, visites et événements</p>
+                </div>
+
+                <!-- Onglets Admin -->
+                <div style="display: flex; gap: 10px; margin-bottom: 30px; flex-wrap: wrap;">
+                    <button onclick="showAdminSection('formations')" class="admin-tab-btn active" data-admin="formations">📚 Formations</button>
+                    <button onclick="showAdminSection('visites')" class="admin-tab-btn" data-admin="visites">🌾 Visites</button>
+                    <button onclick="showAdminSection('events')" class="admin-tab-btn" data-admin="events">📅 Événements</button>
+                    <button onclick="showAdminSection('inscriptions')" class="admin-tab-btn" data-admin="inscriptions">📝 Inscriptions</button>
+                    <button onclick="showAdminSection('contacts-admin')" class="admin-tab-btn" data-admin="contacts-admin">📧 Contacts</button>
+                </div>
+
+                <!-- Section Formations -->
+                <div id="admin-formations" class="admin-section">
+                    <div class="modern-form">
+                        <h3>➕ Créer une Formation</h3>
+                        <form onsubmit="return handleCreateFormation(event)">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Titre *</label>
+                                    <input type="text" id="formation-titre" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Durée *</label>
+                                    <input type="text" id="formation-duree" placeholder="Ex: 3 mois" required>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Prix (FCFA) *</label>
+                                    <input type="number" id="formation-prix" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Places disponibles *</label>
+                                    <input type="number" id="formation-places" required>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Date début *</label>
+                                    <input type="date" id="formation-date-debut" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Date fin *</label>
+                                    <input type="date" id="formation-date-fin" required>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Description *</label>
+                                <textarea id="formation-description" rows="3" required></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>Programme (séparé par des virgules)</label>
+                                <textarea id="formation-programme" rows="2" placeholder="Module 1, Module 2, Module 3..."></textarea>
+                            </div>
+                            <button type="submit" class="btn-primary">Créer la formation</button>
+                        </form>
+                    </div>
+
+                    <div style="margin-top: 40px;">
+                        <h3>📋 Formations existantes</h3>
+                        <div id="formations-list" style="display: grid; gap: 15px; margin-top: 20px;"></div>
+                    </div>
+                </div>
+
+                <!-- Section Visites -->
+                <div id="admin-visites" class="admin-section" style="display: none;">
+                    <div class="modern-form">
+                        <h3>➕ Créer une Visite</h3>
+                        <form onsubmit="return handleCreateVisite(event)">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Nom de la visite *</label>
+                                    <input type="text" id="visite-nom" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Type *</label>
+                                    <select id="visite-type" required>
+                                        <option value="">Choisir</option>
+                                        <option value="ferme">Visite Ferme</option>
+                                        <option value="atelier">Atelier Pratique</option>
+                                        <option value="demonstration">Démonstration</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Date *</label>
+                                    <input type="date" id="visite-date" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Heure *</label>
+                                    <input type="time" id="visite-heure" required>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Durée *</label>
+                                    <input type="text" id="visite-duree" placeholder="Ex: 2 heures" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Capacité max *</label>
+                                    <input type="number" id="visite-capacite" required>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Description *</label>
+                                <textarea id="visite-description" rows="3" required></textarea>
+                            </div>
+                            <button type="submit" class="btn-primary">Créer la visite</button>
+                        </form>
+                    </div>
+
+                    <div style="margin-top: 40px;">
+                        <h3>📋 Visites planifiées</h3>
+                        <div id="visites-list" style="display: grid; gap: 15px; margin-top: 20px;"></div>
+                    </div>
+                </div>
+
+                <!-- Section Événements -->
+                <div id="admin-events" class="admin-section" style="display: none;">
+                    <div class="modern-form">
+                        <h3>➕ Créer un Événement</h3>
+                        <form onsubmit="return handleCreateEvent(event)">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Titre *</label>
+                                    <input type="text" id="event-titre" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Type *</label>
+                                    <select id="event-type" required>
+                                        <option value="">Choisir</option>
+                                        <option value="conference">Conférence</option>
+                                        <option value="seminaire">Séminaire</option>
+                                        <option value="atelier">Atelier</option>
+                                        <option value="webinaire">Webinaire</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Date *</label>
+                                    <input type="date" id="event-date" required>
+                                </div>
+                                <div class="form-group">
+                                    <label>Lieu *</label>
+                                    <input type="text" id="event-lieu" required>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Prix (FCFA)</label>
+                                    <input type="number" id="event-prix" placeholder="0 si gratuit">
+                                </div>
+                                <div class="form-group">
+                                    <label>Places *</label>
+                                    <input type="number" id="event-places" required>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Description *</label>
+                                <textarea id="event-description" rows="3" required></textarea>
+                            </div>
+                            <button type="submit" class="btn-primary">Créer l'événement</button>
+                        </form>
+                    </div>
+
+                    <div style="margin-top: 40px;">
+                        <h3>📋 Événements à venir</h3>
+                        <div id="events-list" style="display: grid; gap: 15px; margin-top: 20px;"></div>
+                    </div>
+                </div>
+
+                <!-- Section Inscriptions -->
+                <div id="admin-inscriptions" class="admin-section" style="display: none;">
+                    <h3>📝 Liste des Inscriptions</h3>
+                    <button onclick="loadAllInscriptions()" class="btn-primary" style="margin: 20px 0;">🔄 Actualiser</button>
+                    <div id="inscriptions-admin-list" style="display: grid; gap: 15px; margin-top: 20px;"></div>
+                </div>
+
+                <!-- Section Contacts -->
+                <div id="admin-contacts-admin" class="admin-section" style="display: none;">
+                    <h3>📧 Messages de Contact</h3>
+                    <button onclick="loadAllContacts()" class="btn-primary" style="margin: 20px 0;">🔄 Actualiser</button>
+                    <div id="contacts-admin-list" style="display: grid; gap: 15px; margin-top: 20px;"></div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="footer-content">
+            <h3>SABR ORGANIC ACADEMY</h3>
+            <p>🌍 Leader Formation Agroécologique Sénégal</p>
+            <p>&copy; 2025 • Certifié ECOCERT • Agréé État du Sénégal</p>
+            <p><strong>Excellence • Innovation • Impact Durable</strong></p>
+        </div>
+    </footer>
+
+    <script>
+        // Gestion des soumissions de formulaires
+        // Gestion de l'authentification
+        function handleAuth(event) {
+            event.preventDefault();
+            
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const action = event.submitter.value;
+            
+            if (action === 'signup') {
+                firebaseSignUp(email, password).then(() => {
+                    document.getElementById('auth-section').style.display = 'none';
+                    document.getElementById('auth-overlay').style.display = 'none';
+                    document.getElementById('auth-form').reset();
+                }).catch(err => console.error(err));
+            } else if (action === 'signin') {
+                firebaseSignIn(email, password).then(() => {
+                    document.getElementById('auth-section').style.display = 'none';
+                    document.getElementById('auth-overlay').style.display = 'none';
+                    document.getElementById('auth-form').reset();
+                }).catch(err => console.error(err));
+            }
+            
+            return false;
+        }
+        
+        // Afficher/masquer le modal d'authentification
+        document.addEventListener('DOMContentLoaded', function() {
+            const loginBtn = document.getElementById('login-btn');
+            if (loginBtn) {
+                loginBtn.addEventListener('click', function() {
+                    document.getElementById('auth-section').style.display = 'block';
+                    document.getElementById('auth-overlay').style.display = 'block';
+                });
+            }
+        });
+
+        async function handleFormSubmit(event, formType) {
+            event.preventDefault();
+            
+            if (formType === 'inscription') {
+                const formData = {
+                    nom: document.getElementById('nom').value,
+                    prenom: document.getElementById('prenom').value,
+                    email: document.getElementById('email').value,
+                    telephone: document.getElementById('telephone').value,
+                    formation: document.getElementById('formation').value,
+                    experience: document.getElementById('experience').value,
+                    objectifs: document.getElementById('objectifs').value
+                };
+                
+                try {
+                    await saveInscription(formData);
+                    
+                    alert('✅ Demande d\'inscription enregistrée avec succès!\n\n' +
+                          'Candidat: ' + formData.prenom + ' ' + formData.nom + '\n' +
+                          'Formation: ' + formData.formation + '\n' +
+                          'Email: ' + formData.email + '\n\n' +
+                          '📝 Votre inscription a été sauvegardée dans notre base de données.\n' +
+                          'Notre équipe vous contactera sous 24h par email ou WhatsApp.\n\n' +
+                          'Merci de votre confiance! 🌱');
+                    
+                    event.target.reset();
+                } catch (error) {
+                    alert('❌ Erreur lors de l\'enregistrement.\n\n' + 
+                          'Veuillez réessayer ou nous contacter directement.\n\n' +
+                          'Email: contact@sabrorganic.sn\n' +
+                          'WhatsApp: +221 77 123 45 67');
+                }
+                
+            } else if (formType === 'contact') {
+                const formData = {
+                    nom: document.getElementById('nom-contact').value,
+                    email: document.getElementById('email-contact').value,
+                    telephone: document.getElementById('telephone-contact').value,
+                    sujet: document.getElementById('sujet').value,
+                    message: document.getElementById('message').value
+                };
+                
+                try {
+                    await saveContact(formData);
+                    
+                    alert('✅ Message enregistré avec succès!\n\n' +
+                          'Nom: ' + formData.nom + '\n' +
+                          'Sujet: ' + formData.sujet + '\n\n' +
+                          '📧 Votre message a été sauvegardé.\n' +
+                          'Nous vous répondrons dans les plus brefs délais.\n\n' +
+                          'Merci de votre intérêt! 🌍');
+                    
+                    event.target.reset();
+                } catch (error) {
+                    alert('❌ Erreur lors de l\'envoi du message.\n\n' + 
+                          'Veuillez réessayer ou nous contacter directement.\n\n' +
+                          'Email: contact@sabrorganic.sn\n' +
+                          'WhatsApp: +221 77 123 45 67');
+                }
+            }
+            
+            return false;
+        }
+        
+        // Navigation par onglets
+        document.addEventListener('DOMContentLoaded', function() {
+            const tabLinks = document.querySelectorAll('.tab-link');
+            const tabContents = document.querySelectorAll('.tab-content');
+            
+            // Vérifier si l'utilisateur est admin (pour l'exemple, on utilise un email spécifique)
+            firebaseAuth.onAuthStateChanged((user) => {
+                const adminTab = document.getElementById('admin-tab');
+                if (user && (user.email === 'admin@sabrorganic.sn' || user.email.includes('admin'))) {
+                    if (adminTab) adminTab.style.display = 'block';
+                } else {
+                    if (adminTab) adminTab.style.display = 'none';
+                }
+            });
+            
+            tabLinks.forEach(link => {
+                link.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    
+                    // Retirer la classe active de tous les liens et contenus
+                    tabLinks.forEach(l => l.classList.remove('active'));
+                    tabContents.forEach(c => c.classList.remove('active'));
+                    
+                    // Ajouter la classe active au lien cliqué
+                    this.classList.add('active');
+                    
+                    // Afficher le contenu correspondant
+                    const tabId = this.getAttribute('data-tab');
+                    const targetContent = document.getElementById(tabId);
+                    if (targetContent) {
+                        targetContent.classList.add('active');
+                    }
+                    
+                    // Charger les données admin si on accède à l'onglet admin
+                    if (tabId === 'admin') {
+                        loadAdminData();
+                    }
+                    
+                    // Scroll vers le haut du contenu
+                    window.scrollTo({
+                        top: 200,
+                        behavior: 'smooth'
+                    });
+                });
+            });
+            
+            // Gestion du calendrier avec formations
+            const calendarGrid = document.getElementById('calendar-grid');
+            const currentMonthEl = document.getElementById('current-month');
+            const prevMonthBtn = document.getElementById('prev-month');
+            const nextMonthBtn = document.getElementById('next-month');
+            
+            let currentDate = new Date();
+            
+            // Formations programmées
+            const formations = [
+                { date: '2025-12-15', title: 'Compostage Avancé', places: 12 },
+                { date: '2025-12-20', title: 'Permaculture Design', places: 8 },
+                { date: '2026-01-10', title: 'Sols Vivants', places: 15 },
+                { date: '2026-01-18', title: 'Biofertilisants', places: 10 },
+                { date: '2026-01-25', title: 'Irrigation Durable', places: 20 },
+                { date: '2026-02-05', title: 'Semences Paysannes', places: 12 },
+                { date: '2026-02-14', title: 'Agroforesterie', places: 15 }
+            ];
+            
+            function renderCalendar() {
+                if (!calendarGrid) return;
+                
+                const year = currentDate.getFullYear();
+                const month = currentDate.getMonth();
+                
+                // Afficher le mois actuel
+                const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 
+                                   'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+                if (currentMonthEl) {
+                    currentMonthEl.textContent = monthNames[month] + ' ' + year;
+                }
+                
+                // Premier jour du mois
+                const firstDay = new Date(year, month, 1);
+                const lastDay = new Date(year, month + 1, 0);
+                const startingDayOfWeek = firstDay.getDay();
+                const numberOfDays = lastDay.getDate();
+                
+                // Vider le calendrier
+                calendarGrid.innerHTML = '';
+                
+                // Ajouter les en-têtes des jours
+                const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+                dayNames.forEach(day => {
+                    const dayHeader = document.createElement('div');
+                    dayHeader.className = 'calendar-day-header';
+                    dayHeader.textContent = day;
+                    calendarGrid.appendChild(dayHeader);
+                });
+                
+                // Ajouter les jours vides avant le début du mois
+                for (let i = 0; i < startingDayOfWeek; i++) {
+                    const emptyDay = document.createElement('div');
+                    emptyDay.className = 'calendar-day empty';
+                    calendarGrid.appendChild(emptyDay);
+                }
+                
+                // Ajouter tous les jours du mois
+                for (let day = 1; day <= numberOfDays; day++) {
+                    const dayDiv = document.createElement('div');
+                    dayDiv.className = 'calendar-day';
+                    
+                    const dateStr = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+                    const formation = formations.find(f => f.date === dateStr);
+                    
+                    if (formation) {
+                        dayDiv.classList.add('has-formation');
+                        dayDiv.innerHTML = '<div class="calendar-day-number">' + day + '</div>' +
+                            '<div class="calendar-event">' + formation.title + '</div>' +
+                            '<div class="calendar-places">' + formation.places + ' places</div>';
+                        dayDiv.style.cursor = 'pointer';
+                        dayDiv.onclick = function() {
+                            alert('Formation: ' + formation.title + '\nDate: ' + dateStr + '\nPlaces disponibles: ' + formation.places + '\n\nCliquez sur "S\'inscrire" pour réserver votre place.');
+                        };
+                    } else {
+                        dayDiv.innerHTML = '<div class="calendar-day-number">' + day + '</div>';
+                    }
+                    
+                    // Marquer le jour actuel
+                    const today = new Date();
+                    if (year === today.getFullYear() && month === today.getMonth() && day === today.getDate()) {
+                        dayDiv.classList.add('today');
+                    }
+                    
+                    calendarGrid.appendChild(dayDiv);
+                }
+            }
+            
+            // Boutons de navigation du calendrier
+            if (prevMonthBtn) {
+                prevMonthBtn.onclick = function() {
+                    currentDate.setMonth(currentDate.getMonth() - 1);
+                    renderCalendar();
+                };
+            }
+            
+            if (nextMonthBtn) {
+                nextMonthBtn.onclick = function() {
+                    currentDate.setMonth(currentDate.getMonth() + 1);
+                    renderCalendar();
+                };
+            }
+            
+            // Initialiser le calendrier au chargement
+            renderCalendar();
+            
+            // Animation d'entrée pour les cartes
+            const cards = document.querySelectorAll('.card');
+            const observerOptions = {
+                threshold: 0.1,
+                rootMargin: '0px 0px -50px 0px'
+            };
+            
+            const cardObserver = new IntersectionObserver(function(entries) {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.style.opacity = '0';
+                        entry.target.style.transform = 'translateY(20px)';
+                        entry.target.style.transition = 'all 0.6s ease-out';
+                        
+                        setTimeout(() => {
+                            entry.target.style.opacity = '1';
+                            entry.target.style.transform = 'translateY(0)';
+                        }, 100);
+                        
+                        cardObserver.unobserve(entry.target);
+                    }
+                });
+            }, observerOptions);
+            
+            cards.forEach(card => cardObserver.observe(card));
+        });
+
+        // ============ FONCTIONS ADMIN ============
+        
+        function showAdminSection(section) {
+            // Masquer toutes les sections admin
+            document.querySelectorAll('.admin-section').forEach(s => s.style.display = 'none');
+            
+            // Retirer la classe active de tous les boutons
+            document.querySelectorAll('.admin-tab-btn').forEach(btn => btn.classList.remove('active'));
+            
+            // Afficher la section sélectionnée
+            const targetSection = document.getElementById('admin-' + section);
+            if (targetSection) targetSection.style.display = 'block';
+            
+            // Activer le bouton correspondant
+            const activeBtn = document.querySelector('[data-admin="' + section + '"]');
+            if (activeBtn) activeBtn.classList.add('active');
+        }
+
+        function loadAdminData() {
+            loadFormations();
+            loadVisites();
+            loadEvents();
+        }
+
+        // ===== FORMATIONS =====
+        async function handleCreateFormation(event) {
+            event.preventDefault();
+            
+            const formData = {
+                titre: document.getElementById('formation-titre').value,
+                duree: document.getElementById('formation-duree').value,
+                prix: parseInt(document.getElementById('formation-prix').value),
+                places: parseInt(document.getElementById('formation-places').value),
+                dateDebut: document.getElementById('formation-date-debut').value,
+                dateFin: document.getElementById('formation-date-fin').value,
+                description: document.getElementById('formation-description').value,
+                programme: document.getElementById('formation-programme').value.split(',').map(s => s.trim()).filter(s => s)
+            };
+            
+            try {
+                await createFormation(formData);
+                alert('✅ Formation créée avec succès!');
+                event.target.reset();
+                loadFormations();
+            } catch (error) {
+                alert('❌ Erreur: ' + error.message);
+            }
+            
+            return false;
+        }
+
+        async function loadFormations() {
+            const formations = await getFormations();
+            const list = document.getElementById('formations-list');
+            
+            if (!list) return;
+            
+            if (formations.length === 0) {
+                list.innerHTML = '<p style="color: #999;">Aucune formation créée</p>';
+                return;
+            }
+            
+            list.innerHTML = formations.map(f => `
+                <div class="admin-item">
+                    <h4>📚 ${f.titre}</h4>
+                    <p><strong>Durée:</strong> ${f.duree}</p>
+                    <p><strong>Prix:</strong> ${f.prix.toLocaleString()} FCFA</p>
+                    <p><strong>Places:</strong> ${f.places}</p>
+                    <p><strong>Dates:</strong> ${f.dateDebut} → ${f.dateFin}</p>
+                    <p><strong>Description:</strong> ${f.description}</p>
+                    ${f.programme && f.programme.length > 0 ? '<p><strong>Programme:</strong> ' + f.programme.join(', ') + '</p>' : ''}
+                </div>
+            `).join('');
+        }
+
+        // ===== VISITES =====
+        async function handleCreateVisite(event) {
+            event.preventDefault();
+            
+            const formData = {
+                nom: document.getElementById('visite-nom').value,
+                type: document.getElementById('visite-type').value,
+                date: document.getElementById('visite-date').value,
+                heure: document.getElementById('visite-heure').value,
+                duree: document.getElementById('visite-duree').value,
+                capacite: parseInt(document.getElementById('visite-capacite').value),
+                description: document.getElementById('visite-description').value
+            };
+            
+            try {
+                await createVisite(formData);
+                alert('✅ Visite créée avec succès!');
+                event.target.reset();
+                loadVisites();
+            } catch (error) {
+                alert('❌ Erreur: ' + error.message);
+            }
+            
+            return false;
+        }
+
+        async function loadVisites() {
+            const visites = await getVisites();
+            const list = document.getElementById('visites-list');
+            
+            if (!list) return;
+            
+            if (visites.length === 0) {
+                list.innerHTML = '<p style="color: #999;">Aucune visite planifiée</p>';
+                return;
+            }
+            
+            list.innerHTML = visites.map(v => `
+                <div class="admin-item">
+                    <h4>🌾 ${v.nom}</h4>
+                    <p><strong>Type:</strong> ${v.type}</p>
+                    <p><strong>Date:</strong> ${v.date} à ${v.heure}</p>
+                    <p><strong>Durée:</strong> ${v.duree}</p>
+                    <p><strong>Capacité:</strong> ${v.capacite} personnes</p>
+                    <p><strong>Description:</strong> ${v.description}</p>
+                </div>
+            `).join('');
+        }
+
+        // ===== ÉVÉNEMENTS =====
+        async function handleCreateEvent(event) {
+            event.preventDefault();
+            
+            const formData = {
+                titre: document.getElementById('event-titre').value,
+                type: document.getElementById('event-type').value,
+                date: document.getElementById('event-date').value,
+                lieu: document.getElementById('event-lieu').value,
+                prix: parseInt(document.getElementById('event-prix').value) || 0,
+                places: parseInt(document.getElementById('event-places').value),
+                description: document.getElementById('event-description').value
+            };
+            
+            try {
+                await createEvent(formData);
+                alert('✅ Événement créé avec succès!');
+                event.target.reset();
+                loadEvents();
+            } catch (error) {
+                alert('❌ Erreur: ' + error.message);
+            }
+            
+            return false;
+        }
+
+        async function loadEvents() {
+            const events = await getEvents();
+            const list = document.getElementById('events-list');
+            
+            if (!list) return;
+            
+            if (events.length === 0) {
+                list.innerHTML = '<p style="color: #999;">Aucun événement planifié</p>';
+                return;
+            }
+            
+            list.innerHTML = events.map(e => `
+                <div class="admin-item">
+                    <h4>📅 ${e.titre}</h4>
+                    <p><strong>Type:</strong> ${e.type}</p>
+                    <p><strong>Date:</strong> ${e.date}</p>
+                    <p><strong>Lieu:</strong> ${e.lieu}</p>
+                    <p><strong>Prix:</strong> ${e.prix === 0 ? 'Gratuit' : e.prix.toLocaleString() + ' FCFA'}</p>
+                    <p><strong>Places:</strong> ${e.places}</p>
+                    <p><strong>Description:</strong> ${e.description}</p>
+                </div>
+            `).join('');
+        }
+
+        // ===== INSCRIPTIONS & CONTACTS =====
+        async function loadAllInscriptions() {
+            const inscriptions = await getAllInscriptions();
+            const list = document.getElementById('inscriptions-admin-list');
+            
+            if (!list) return;
+            
+            if (inscriptions.length === 0) {
+                list.innerHTML = '<p style="color: #999;">Aucune inscription</p>';
+                return;
+            }
+            
+            list.innerHTML = inscriptions.map(i => {
+                const date = i.timestamp ? new Date(i.timestamp.seconds * 1000).toLocaleString('fr-FR') : 'N/A';
+                return `
+                    <div class="admin-item">
+                        <h4>📝 ${i.prenom} ${i.nom}</h4>
+                        <p><strong>Email:</strong> ${i.email}</p>
+                        <p><strong>Téléphone:</strong> ${i.telephone}</p>
+                        <p><strong>Formation:</strong> ${i.formation}</p>
+                        <p><strong>Expérience:</strong> ${i.experience}</p>
+                        <p><strong>Objectifs:</strong> ${i.objectifs}</p>
+                        <p><strong>Date:</strong> ${date}</p>
+                        <p><strong>Statut:</strong> <span style="background: #fbbf24; padding: 4px 8px; border-radius: 4px; font-size: 12px;">${i.status}</span></p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function loadAllContacts() {
+            const contacts = await getAllContacts();
+            const list = document.getElementById('contacts-admin-list');
+            
+            if (!list) return;
+            
+            if (contacts.length === 0) {
+                list.innerHTML = '<p style="color: #999;">Aucun message</p>';
+                return;
+            }
+            
+            list.innerHTML = contacts.map(c => {
+                const date = c.timestamp ? new Date(c.timestamp.seconds * 1000).toLocaleString('fr-FR') : 'N/A';
+                return `
+                    <div class="admin-item">
+                        <h4>📧 ${c.nom}</h4>
+                        <p><strong>Email:</strong> ${c.email}</p>
+                        <p><strong>Téléphone:</strong> ${c.telephone || 'Non renseigné'}</p>
+                        <p><strong>Sujet:</strong> ${c.sujet}</p>
+                        <p><strong>Message:</strong> ${c.message}</p>
+                        <p><strong>Date:</strong> ${date}</p>
+                        <p><strong>Statut:</strong> <span style="background: #10b981; padding: 4px 8px; border-radius: 4px; font-size: 12px; color: white;">${c.status}</span></p>
+                    </div>
+                `;
+            }).join('');
+        }
+    </script>
+</body>
+</html>
+                            entry.target.style.transform = 'translateY(0)';
+                        }, 100);
+                        
+                        cardObserver.unobserve(entry.target);
+                    }
+                });
+            }, observerOptions);
+            
+            cards.forEach(card => {
+                cardObserver.observe(card);
+            });
+        });
+    </script>
+</body>
+</html>
